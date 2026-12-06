@@ -190,6 +190,18 @@ h2{font-family:var(--f-display); font-size:16px; font-weight:700; margin:0; lett
 :root[data-theme="dark"] .chip[aria-pressed="true"],
 :root:not([data-theme="light"]) .chip[aria-pressed="true"]{color:var(--ground)}
 .chip:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+/* 類型篩選是第二層條件，選中時用淡底而不是實心，才不會跟狀態標籤搶眼。
+   上面那條 :root:not([data-theme="light"]) 的優先度較高，所以這裡要寫成同樣的
+   形式把顏色搶回來，否則預設主題下文字會被蓋成接近白色、整顆標籤看起來空白。 */
+:root .chip.alt[aria-pressed="true"],
+:root[data-theme="dark"] .chip.alt[aria-pressed="true"],
+:root:not([data-theme="light"]) .chip.alt[aria-pressed="true"]{
+  background:var(--accent-soft); border-color:var(--accent); color:var(--accent); font-weight:500
+}
+/* display:flex 會蓋掉瀏覽器預設的 [hidden]，所以要自己寫一條才藏得住 */
+.tools2{margin:-6px 0 14px}
+.tools2[hidden]{display:none}
+.flab{font-size:11px; color:var(--ink-3); letter-spacing:.04em}
 
 .tscroll{overflow-x:auto}
 table{border-collapse:collapse; width:100%; font-size:12.5px; min-width:900px}
@@ -300,6 +312,10 @@ footer{margin-top:30px; padding-top:16px; border-top:1px solid var(--rule); font
     <div class="tools">
       <input class="search" id="q" type="search" placeholder="搜尋活動名稱、類型、主題…" autocomplete="off">
       <div class="chips" id="chips"></div>
+    </div>
+    <div class="tools tools2" id="typeRow">
+      <span class="flab">類型</span>
+      <div class="chips" id="tchips"></div>
     </div>
     <div class="card">
       <div class="tscroll">
@@ -556,6 +572,25 @@ $("#chips").addEventListener("click", e => {
 });
 $("#q").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); render(); });
 
+/* 類型篩選。搜尋框是模糊比對（「快閃店」也會命中名字裡有快閃店的寄售案），
+   這排標籤則是精確比對類型，兩者可以疊加使用。分組沿用上方時程表的三大類。 */
+const TYPE_FILTERS = ["全部"].concat(TYPES.slice(1));
+let typeFilter = "全部";
+if(TYPE_FILTERS.length <= 2){
+  $("#typeRow").hidden = true;          // 只有一種類型就不必長這排
+}else{
+  $("#tchips").innerHTML = TYPE_FILTERS.map(t =>
+    '<button class="chip alt" data-t="' + esc(t) + '" aria-pressed="' + (t === typeFilter) + '">' + esc(t) + '</button>'
+  ).join("");
+  $("#tchips").addEventListener("click", e => {
+    const b = e.target.closest(".chip");
+    if(!b) return;
+    typeFilter = b.dataset.t;
+    $("#tchips").querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === b));
+    render();
+  });
+}
+
 /* 固定依營業起始日排序，最早的在最上面；沒有日期的排最後 */
 const sorted = rows.slice().sort((a,b) => {
   if(a.start && b.start) return a.start - b.start;
@@ -568,6 +603,7 @@ let shown = [];
 function render(){
   shown = sorted.filter(r => {
     if(filter !== "全部" && r.status !== filter) return false;
+    if(typeFilter !== "全部" && groupOf(r) !== typeFilter) return false;
     if(!query) return true;
     return [r.code, r.name, r.themes.join(" "), r.owner, r.status, r.type, r.size, r.note]
       .join(" ").toLowerCase().indexOf(query) >= 0;
